@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - name: string (required)
+    //   - role: string (required, ['admin', 'professor', 'student'])
+    //
+    // Collection: classrooms
+    // Document ID: {classroomId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - professorId: string (required)
+    //   - studentIds: list (required)
+    //
+    // Collection: assignments
+    // Document ID: {assignmentId}
+    // Fields:
+    //   - id: string (required)
+    //   - classroomId: string (required)
+    //   - title: string (required)
+    //   - description: string (optional)
+    //   - deadline: string (required, ISO 8601)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: submissions
+    // Document ID: {submissionId}
+    // Fields:
+    //   - id: string (required)
+    //   - assignmentId: string (required)
+    //   - studentId: string (required)
+    //   - fileUrl: string (required)
+    //   - status: string (required, ['submitted', 'corrected'])
+    //   - submittedAt: string (required, ISO 8601)
+    //
+    // Collection: notificationTokens
+    // Document ID: {tokenId}
+    // Fields:
+    //   - token: string (required)
+    //   - userId: string (required)
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserRole() == 'admin') ||
+        (request.auth.token.email == "assignmentalerter@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isProfessor() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserRole() == 'professor';
+    }
+
+    function isStudent() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserRole() == 'student';
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.email is string && data.email.size() > 0 &&
+             data.name is string && data.name.size() > 0 &&
+             data.role in ['admin', 'professor', 'student'];
+    }
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll(['id', 'name', 'professorId', 'studentIds']) &&
+             data.id is string && data.name is string && data.name.size() > 0 &&
+             data.professorId is string && data.studentIds is list;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll(['id', 'classroomId', 'title', 'deadline', 'createdAt']) &&
+             data.id is string && data.classroomId is string &&
+             data.title is string && data.title.size() > 0 &&
+             data.deadline is string && data.createdAt is string;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['id', 'assignmentId', 'studentId', 'fileUrl', 'status', 'submittedAt']) &&
+             data.id is string && data.assignmentId is string &&
+             data.studentId is string && data.fileUrl is string &&
+             data.status in ['submitted', 'corrected'] &&
+             data.submittedAt is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidUser(request.resource.data);
+      allow update: if isAdmin() && isValidUser(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /classrooms/{classroomId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        isProfessor() && resource.data.professorId == request.auth.uid ||
+        isStudent() && request.auth.uid in resource.data.studentIds
+      );
+      allow create: if (isAdmin() || isProfessor()) && isValidClassroom(request.resource.data);
+      allow update: if (isAdmin() || isProfessor() && resource.data.professorId == request.auth.uid) && isValidClassroom(request.resource.data);
+      allow delete: if isAdmin() || isProfessor() && resource.data.professorId == request.auth.uid;
+    }
+
+    match /assignments/{assignmentId} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || isProfessor()) && isValidAssignment(request.resource.data);
+      allow update: if (isAdmin() || isProfessor()) && isValidAssignment(request.resource.data);
+      allow delete: if isAdmin() || isProfessor();
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        isProfessor() || 
+        isStudent() && resource.data.studentId == request.auth.uid
+      );
+      allow create: if isStudent() && isValidSubmission(request.resource.data) && request.resource.data.studentId == request.auth.uid;
+      allow update: if (isAdmin() || isProfessor() || isStudent() && resource.data.studentId == request.auth.uid) && isValidSubmission(request.resource.data);
+      allow delete: if isAdmin() || isProfessor();
+    }
+
+    match /notificationTokens/{tokenId} {
+      allow read: if isAdmin();
+      allow write: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+    }
+    
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}

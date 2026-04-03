@@ -1,0 +1,73 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the system (Admin, Professor, or Student).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID." },
+        "email": { "type": "string", "format": "email", "description": "User email address." },
+        "name": { "type": "string", "description": "Full name of the user." },
+        "role": { "type": "string", "enum": ["admin", "professor", "student"], "description": "The role of the user." }
+      },
+      "required": ["uid", "email", "name", "role"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A classroom created by a professor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Name of the classroom." },
+        "professorId": { "type": "string", "description": "UID of the professor who created the classroom." },
+        "studentIds": { "type": "array", "items": { "type": "string" }, "description": "List of student UIDs in the classroom." }
+      },
+      "required": ["id", "name", "professorId", "studentIds"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "An assignment created by a professor in a classroom.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "classroomId": { "type": "string", "description": "ID of the classroom." },
+        "title": { "type": "string", "description": "Title of the assignment." },
+        "description": { "type": "string", "description": "Description or instructions." },
+        "deadline": { "type": "string", "format": "date-time", "description": "Deadline for submission." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classroomId", "title", "deadline"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "A student's submission for an assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assignmentId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "fileUrl": { "type": "string", "description": "URL to the submitted PDF in Firebase Storage." },
+        "status": { "type": "string", "enum": ["submitted", "corrected"], "description": "Current status of the submission." },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "assignmentId", "studentId", "fileUrl", "status", "submittedAt"]
+    },
+    "NotificationToken": {
+      "title": "NotificationToken",
+      "description": "FCM token for push notifications.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["token", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles." },
+    "/classrooms/{classroomId}": { "schema": "Classroom", "description": "Classroom data." },
+    "/assignments/{assignmentId}": { "schema": "Assignment", "description": "Assignment data." },
+    "/submissions/{submissionId}": { "schema": "Submission", "description": "Student submissions." },
+    "/notificationTokens/{tokenId}": { "schema": "NotificationToken", "description": "FCM tokens." }
+  }
+}

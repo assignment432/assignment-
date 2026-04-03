@@ -1,0 +1,5 @@
+{
+  "name": "Assignment Alerter",
+  "description": "A comprehensive assignment management system for administrators, professors, and students with real-time notifications.",
+  "requestFramePermissions": ["notifications"]
+}
